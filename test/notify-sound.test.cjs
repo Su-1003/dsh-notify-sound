@@ -37,6 +37,33 @@ function compileTrackSessions(prefs, playChime) {
   return compiled(prefs, playChime, KINDS);
 }
 
+let noticeStoreCompiled;
+function compileNoticeStore() {
+  if (noticeStoreCompiled === undefined) {
+    const start = source.indexOf("class NoticeStore {");
+    assert.ok(start >= 0, "lib/client.cjs 里找不到 NoticeStore");
+    let depth = 0;
+    let end = -1;
+    for (let i = source.indexOf("{", start); i < source.length; i++) {
+      if (source[i] === "{") depth++;
+      else if (source[i] === "}") {
+        depth--;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    assert.ok(end > start, "NoticeStore 类不完整");
+    noticeStoreCompiled = new Function("KINDS", "NOTICE_TTL_MS", "MIN_GAP_MS", source.slice(start, end + 1) + "\nreturn NoticeStore;")(
+      KINDS,
+      20000,
+      1500
+    );
+  }
+  return noticeStoreCompiled;
+}
+
 /** 走真实模块入口，取 factory 导出的 apply / inject（不渲染界面）。 */
 function loadExports() {
   let definition;
@@ -218,4 +245,19 @@ test("服务晚到：500ms 轮询，就绪后订阅并正常提醒", (t) => {
   h.emit(new Map([["s1", base({ running: false })]]));
   assert.deepEqual(h.pushes, [["done", "done-detail"]]);
   h.dispose();
+});
+
+test("合并后的通知条会重新计时，并在合并后 20 秒自动消失", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const NoticeStore = compileNoticeStore();
+  const store = new NoticeStore();
+  store.push("done");
+  t.mock.timers.tick(1000);
+  store.push("done"); // 4 秒内同类合并，id 变化
+  assert.equal(store.getSnapshot().length, 1);
+  assert.equal(store.getSnapshot()[0].count, 2);
+  t.mock.timers.tick(19000); // 距首次 20 秒，旧定时器不应关掉合并后的新 id
+  assert.equal(store.getSnapshot().length, 1);
+  t.mock.timers.tick(1000); // 距合并 20 秒
+  assert.equal(store.getSnapshot().length, 0);
 });
