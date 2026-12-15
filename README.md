@@ -39,7 +39,7 @@
 
 - **不需要任何音频文件** —— 提示音用 Web Audio 实时合成（振荡器 + 指数包络），整个插件零资源文件、零运行时依赖
 - **12 种音色**：木质（默认）/ 清脆 / 柔和 / 铃音 / 醒目（三连音）/ 极简（单声）/ 三音上行 / 木琴 / 水滴 / 双音下行 / 低频咚 / 轻嗒 —— 每种都能在设置页就地试听
-- **设置页可调**：**设置 → 通知提示音** 里能关提示音、关通知条、发送测试通知、一键恢复默认
+- **设置页可调**：**设置 → 通知提示音** 里能关提示音、关通知条、调音量(0%–150%)、发送测试通知、一键恢复默认
 - **不会刷屏**：同类通知 1.5 秒内只响一次；4 秒内的同类事件在通知条里合并成 `×N`
 - **通知条**：最多同时 4 条，20 秒后自动消失，可单条关、也可一键全部关闭
 - **只在 DSH 窗口里弹**：通知条是页面内的 DOM 元素，不调用系统通知、不盖到别的软件上；容器 `pointer-events:none`，只有卡片本身可点，不挡其他操作
@@ -80,24 +80,26 @@ git clone https://github.com/Su-1003/dsh-notify-sound.git "$env:USERPROFILE\.dsh
 
 <img src="docs/settings.png" width="360" alt="设置页：通知提示音">
 
-<sub>真实界面就长这样。上面两个开关管「响不响」「弹不弹」，下面一列音色，每行右侧都有「试听」；列表共 12 行，图里截到第 8 行。</sub>
+<sub>真实界面就长这样（截图较早，当前设置页多了「音量」一行）。上面两个开关管「响不响」「弹不弹」，下面一列音色，每行右侧都有「试听」；列表共 12 行，图里截到第 8 行。</sub>
 
 </div>
 
 | 项 | 作用 |
 |---|---|
 | **提示音** 开关 | 关掉只弹通知条，不出声 |
-| **通知条** 开关 | 关掉之后既不弹条也不出声 |
+| **通知条** 开关 | 关掉之后只出声，不弹通知条（声音仍由「提示音」开关管） |
+| **音量** | − / 滑块 / ＋，0%–150%（默认 100%）；松手试听一次，关掉提示音时不可调 |
 | **音色列表** | 12 种，点一行即选中；右侧「试听」当场出声，不用等真有事 |
 | **发送测试通知** | 立刻弹一条示例通知，声音和条子一起验 |
-| **恢复默认** | 回到木质 + 两项全开 |
+| **恢复默认** | 回到木质 + 两项全开 + 音量 100% |
 
-偏好存在浏览器 `localStorage`（`dsh-notify-sound.style` / `.sound` / `.banner`），改完立刻生效，不写宿主的设置文档。想在控制台里改也行：
+偏好存在浏览器 `localStorage`（`dsh-notify-sound.style` / `.sound` / `.banner` / `.volume`），改完立刻生效，不写宿主的设置文档。想在控制台里改也行：
 
 ```javascript
 localStorage.setItem("dsh-notify-sound.style", "bell");  // 音色
 localStorage.setItem("dsh-notify-sound.sound", "off");   // 关提示音
 localStorage.setItem("dsh-notify-sound.banner", "off");  // 关通知条
+localStorage.setItem("dsh-notify-sound.volume", "100");  // 音量，0–150
 ```
 
 ## 已知限制
@@ -105,6 +107,7 @@ localStorage.setItem("dsh-notify-sound.banner", "off");  // 关通知条
 - **只在 Web GUI 生效**。宿主侧半边是空壳（`lib/index.js`），全部行为在浏览器半边 `lib/client.cjs`。
 - **页面没被点击过就不会响**（浏览器 AudioContext 手势策略），通知条不受影响。
 - **标签页在后台时**浏览器会限流定时器，提示音可能延后；能不能叫醒你还取决于系统通知和标签页策略。
+- **正在看的会话里，出错回合可能按「任务完成」提醒**：DSH 在会话可见且聚焦时会把该回合标为已读，插件拿不到失败标记（`completionFailed` 只在未读完成时为真）；离开该会话后才会走出错提醒。
 - 三种场景共用同一个音型，这是有意为之，不是 bug。
 
 ## 结构
@@ -113,9 +116,10 @@ localStorage.setItem("dsh-notify-sound.banner", "off");  // 关通知条
 cordis.patch.yml   把插件行插入 profile 名册
 lib/index.js       宿主半边：空壳，只提供一个可挂载的 apply
 lib/client.cjs     浏览器半边：状态跟踪 + 提示音合成 + 通知浮层 + 设置页（预构建，无需构建步骤）
+test/notify-sound.test.cjs  离线回归测试（npm test，零依赖，Node 内置 test runner）
 ```
 
-判定逻辑全部来自 DSH 客户端 `uiSession.sessionStatus` 的状态迁移：`pendingInteraction` 出现 → 需要确认；`running` 由真变假且无待办 → 完成或出错。插件在 `ui-session` 之后激活也来得及（会轮询 15 秒等待服务就绪）。
+判定逻辑来自 DSH 客户端的会话状态迁移：`pendingInteraction` 出现 → 需要确认；`running` 由真变假且无待办 → 完成或出错。DSH 0.3.0 起状态服务是独立的 `uiSession.sessionStatus`，旧版挂在 `uiSession` 服务上，插件两种都兼容；激活只注入 `sessions` 与 `slots`，服务晚到时会轮询 15 秒等待就绪。
 
 ## 许可
 

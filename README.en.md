@@ -41,7 +41,7 @@ The toast copy is Chinese — `任务完成` / `需要你确认` / `出错 / 被
 
 - **No audio assets at all** — the chime is synthesised live with the Web Audio API (oscillator + exponential envelope). Zero resource files, zero runtime dependencies.
 - **Twelve tones**: wood (default) / clean / soft / bell / alarm (triple) / minimal (single) / rising triad / marimba / water drop / falling pair / low thud / tick — every one is auditionable in the settings page.
-- **Settings page**: **Settings → Notification sound** lets you mute the chime, turn the toasts off, fire a test notification and reset to defaults.
+- **Settings page**: **Settings → Notification sound** lets you mute the chime, turn the toasts off, adjust the volume (0%–150%), fire a test notification and reset to defaults.
 - **No spam**: the same kind chimes at most once per 1.5 s; repeats within 4 s are coalesced into `×N` on the toast.
 - **Toasts**: up to 4 at a time, auto-dismiss after 20 s, closable one by one or all at once.
 - **Scoped to the DSH window**: the toast is a DOM element inside the page — no system notifications, nothing drawn over other apps; the container is `pointer-events:none`, so only the card itself takes clicks.
@@ -82,24 +82,26 @@ Once installed, open **Settings → 通知提示音** (Notification sound):
 
 <img src="docs/settings.png" width="360" alt="Settings page: notification sound">
 
-<sub>The panel itself is Chinese-only, so the labels below are quoted as they appear on screen. Twelve tone rows in total; the screenshot shows the first eight.</sub>
+<sub>The panel itself is Chinese-only, so the labels below are quoted as they appear on screen. The screenshot predates the volume row. Twelve tone rows in total; the screenshot shows the first eight.</sub>
 
 </div>
 
 | Item | What it does |
 |---|---|
 | **提示音** (chime) switch | Off = toasts only, no sound |
-| **通知条** (toasts) switch | Off = neither toasts nor sound |
+| **通知条** (toasts) switch | Off = sound only, no toasts (the chime is still controlled by the **提示音** switch) |
+| **音量** (volume) | − / slider / ＋, 0%–150% (default 100%); releasing previews the tone; disabled while the chime is off |
 | **音色** (tone) list | twelve presets; click a row to select it, hit **试听** (preview) to hear it right away |
 | **发送测试通知** (send test notification) | drops a real sample toast so you can check both the sound and the card |
-| **恢复默认** (reset to defaults) | back to wood with both switches on |
+| **恢复默认** (reset to defaults) | back to wood with both switches on and volume at 100% |
 
-Preferences live in browser `localStorage` (`dsh-notify-sound.style` / `.sound` / `.banner`) and apply instantly; nothing is written to the host settings document. The console works too:
+Preferences live in browser `localStorage` (`dsh-notify-sound.style` / `.sound` / `.banner` / `.volume`) and apply instantly; nothing is written to the host settings document. The console works too:
 
 ```javascript
 localStorage.setItem("dsh-notify-sound.style", "bell");  // tone
 localStorage.setItem("dsh-notify-sound.sound", "off");   // chime off
 localStorage.setItem("dsh-notify-sound.banner", "off");  // toasts off
+localStorage.setItem("dsh-notify-sound.volume", "100");  // volume, 0–150
 ```
 
 ## Known limitations
@@ -107,6 +109,7 @@ localStorage.setItem("dsh-notify-sound.banner", "off");  // toasts off
 - **Web GUI only.** The host half is a stub (`lib/index.js`); everything happens in the browser half, `lib/client.cjs`.
 - **Silent if the page has never been clicked** (browser AudioContext gesture policy). Toasts are unaffected.
 - **Background tabs** get their timers throttled by the browser, so the chime can be delayed; whether it actually wakes you also depends on system notifications and tab policies.
+- **A failed turn in the session you are looking at may be reported as "Turn finished"**: DSH marks that turn as read while the session is visible and focused, so the plugin never sees the failure flag (`completionFailed` is only true for unread completions); the error notice only fires once you leave that session.
 - All three kinds share one call shape — intentional, not a bug.
 
 ## Layout
@@ -115,9 +118,10 @@ localStorage.setItem("dsh-notify-sound.banner", "off");  // toasts off
 cordis.patch.yml   inserts the plugin row into the profile roster
 lib/index.js       host half: a stub that only exposes a mountable apply
 lib/client.cjs     browser half: state tracking + chime synthesis + toast overlay + settings page (prebuilt, no build step)
+test/notify-sound.test.cjs  offline regression tests (npm test, zero dependencies, Node built-in test runner)
 ```
 
-The decision logic comes entirely from `uiSession.sessionStatus` transitions in the DSH client: a `pendingInteraction` appearing means confirmation is needed; `running` going from true to false with nothing pending means finished or failed. Activating after `ui-session` is fine too — the plugin polls for up to 15 s waiting for the service to be ready.
+The decision logic comes from session-status transitions in the DSH client: a `pendingInteraction` appearing means confirmation is needed; `running` going from true to false with nothing pending means finished or failed. Since DSH 0.3.0 the status is its own `uiSession.sessionStatus` service, while older versions expose it on the `uiSession` service; the plugin supports both. Activation only injects `sessions` and `slots`, and polls for up to 15 s waiting for the service to become ready.
 
 ## License
 
