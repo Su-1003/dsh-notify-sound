@@ -119,7 +119,7 @@ lib/client.cjs     浏览器半边：状态跟踪 + 提示音合成 + 通知浮�
 test/notify-sound.test.cjs  离线回归测试（npm test，零依赖，Node 内置 test runner）
 ```
 
-判定逻辑来自 DSH 客户端的会话状态迁移：`pendingInteraction` 出现 → 需要确认；`running` 由真变假且无待办 → 完成或出错。DSH 0.3.0 起状态服务是独立的 `uiSession.sessionStatus`，旧版挂在 `uiSession` 服务上，插件两种都兼容；激活只注入 `sessions` 与 `slots`，服务晚到时会轮询 15 秒等待就绪。
+判定逻辑来自 DSH 客户端的会话状态迁移：`pendingInteraction` 出现 → 需要确认；`running` 由真变假且无待办 → 完成或出错。DSH 0.4.0 起关联服务键名改为冒号 `uiSession:sessionStatus`（0.4.0-alpha.1 指南，兼容层仍认旧点号键），0.3.x 是独立的点号服务 `uiSession.sessionStatus`，更旧版本挂在 `uiSession` 服务上；插件三种都兼容（冒号优先、点号回退）。激活只注入 `sessions` 与 `slots`，服务晚到时会轮询 15 秒等待就绪。
 
 ## 许可
 

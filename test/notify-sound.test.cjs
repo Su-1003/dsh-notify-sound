@@ -136,23 +136,28 @@ function createHarness({ getService, prefs = { banner: true, sound: true }, allo
   };
 }
 
-test("inject 不要求 0.3.0 才有的 uiSession.sessionStatus（旧版也能激活）", () => {
+test("inject 不要求 uiSession 状态服务（旧版也能激活）", () => {
   const exports = loadExports();
   assert.ok(Array.isArray(exports.inject));
   assert.deepEqual([...exports.inject].sort(), ["sessions", "slots"]);
+  assert.equal(exports.inject.includes("uiSession:sessionStatus"), false);
   assert.equal(exports.inject.includes("uiSession.sessionStatus"), false);
   assert.equal(typeof exports.apply, "function");
 });
 
-test("0.3.0：直取 uiSession.sessionStatus，running→false 触发完成通知与声音", () => {
+test("0.4.0：优先取冒号键 uiSession:sessionStatus，running→false 触发完成通知与声音", () => {
+  const asked = [];
   const h = createHarness({
     getService(name, service) {
-      if (name === "uiSession.sessionStatus") return service;
-      if (name === "uiSession") throw new Error('cannot get property "uiSession.sessionStatus" without inject');
+      asked.push(name);
+      if (name === "uiSession:sessionStatus") return service;
+      if (name === "uiSession.sessionStatus") throw new Error("colon key already worked; must not fall back");
+      if (name === "uiSession") throw new Error('cannot get property "uiSession" without inject');
       return undefined;
     },
   });
   assert.equal(h.subscribed(), true);
+  assert.deepEqual(asked, ["uiSession:sessionStatus"]);
   h.emit(new Map([["s1", base()]])); // 首次观测只做基线
   assert.deepEqual(h.pushes, []);
   h.emit(new Map([["s1", base({ running: false })]]));
@@ -161,17 +166,35 @@ test("0.3.0：直取 uiSession.sessionStatus，running→false 触发完成通�
   h.dispose();
 });
 
-test("旧版：点号服务不存在时回退到 uiSession.sessionStatus", () => {
+test("0.3.x：冒号键不存在时回退到点号服务 uiSession.sessionStatus", () => {
+  const asked = [];
   const h = createHarness({
     getService(name, service) {
-      if (name === "uiSession.sessionStatus") throw new Error("no such service");
+      asked.push(name);
+      if (name === "uiSession:sessionStatus") throw new Error("no such service");
+      if (name === "uiSession.sessionStatus") return service;
+      if (name === "uiSession") throw new Error("dot key already worked; must not fall back");
+      return undefined;
+    },
+  });
+  assert.equal(h.subscribed(), true);
+  assert.deepEqual(asked, ["uiSession:sessionStatus", "uiSession.sessionStatus"]);
+  h.emit(new Map([["s2", base()]]));
+  h.emit(new Map([["s2", base({ running: false })]]));
+  assert.deepEqual(h.pushes, [["done", "done-detail"]]);
+  h.dispose();
+});
+
+test("更旧版本：冒号与点号服务都没有时回退到 uiSession.sessionStatus 属性", () => {
+  const h = createHarness({
+    getService(name, service) {
       if (name === "uiSession") return { sessionStatus: service };
       return undefined;
     },
   });
   assert.equal(h.subscribed(), true);
-  h.emit(new Map([["s2", base()]]));
-  h.emit(new Map([["s2", base({ running: false })]]));
+  h.emit(new Map([["s3", base()]]));
+  h.emit(new Map([["s3", base({ running: false })]]));
   assert.deepEqual(h.pushes, [["done", "done-detail"]]);
   h.dispose();
 });
@@ -179,7 +202,7 @@ test("旧版：点号服务不存在时回退到 uiSession.sessionStatus", () =>
 test("completionFailed+completionUnread 判为 error，旧字段 error 也兼容", () => {
   const h = createHarness({
     getService(name, service) {
-      if (name === "uiSession.sessionStatus") return service;
+      if (name === "uiSession:sessionStatus") return service;
       return undefined;
     },
   });
@@ -197,7 +220,7 @@ test("completionFailed+completionUnread 判为 error，旧字段 error 也兼容
 test("待确认出现时判为 confirm", () => {
   const h = createHarness({
     getService(name, service) {
-      if (name === "uiSession.sessionStatus") return service;
+      if (name === "uiSession:sessionStatus") return service;
       return undefined;
     },
   });
@@ -216,7 +239,7 @@ test("偏好开关：关通知条只出声，关声音只弹通知条", () => {
     const h = createHarness({
       prefs: scenario.prefs,
       getService(name, service) {
-        if (name === "uiSession.sessionStatus") return service;
+        if (name === "uiSession:sessionStatus") return service;
         return undefined;
       },
     });
@@ -233,7 +256,7 @@ test("服务晚到：500ms 轮询，就绪后订阅并正常提醒", (t) => {
   let ready = false;
   const h = createHarness({
     getService(name, service) {
-      if (name === "uiSession.sessionStatus") return ready ? service : undefined;
+      if (name === "uiSession:sessionStatus") return ready ? service : undefined;
       return undefined;
     },
   });

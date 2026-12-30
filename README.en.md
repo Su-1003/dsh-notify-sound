@@ -121,7 +121,7 @@ lib/client.cjs     browser half: state tracking + chime synthesis + toast overla
 test/notify-sound.test.cjs  offline regression tests (npm test, zero dependencies, Node built-in test runner)
 ```
 
-The decision logic comes from session-status transitions in the DSH client: a `pendingInteraction` appearing means confirmation is needed; `running` going from true to false with nothing pending means finished or failed. Since DSH 0.3.0 the status is its own `uiSession.sessionStatus` service, while older versions expose it on the `uiSession` service; the plugin supports both. Activation only injects `sessions` and `slots`, and polls for up to 15 s waiting for the service to become ready.
+The decision logic comes from session-status transitions in the DSH client: a `pendingInteraction` appearing means confirmation is needed; `running` going from true to false with nothing pending means finished or failed. Since DSH 0.4.0 the associated service key is colon-style `uiSession:sessionStatus` (0.4.0-alpha.1 guide; the compatibility layer still accepts the old dot key), DSH 0.3.x exposes it as the separate dot service `uiSession.sessionStatus`, and older versions expose it on the `uiSession` service; the plugin supports all three (colon first, dot fallback). Activation only injects `sessions` and `slots`, and polls for up to 15 s waiting for the service to become ready.
 
 ## License
 
